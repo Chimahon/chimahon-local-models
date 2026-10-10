@@ -6,8 +6,11 @@ on:
       version:
         description: "Release version tag (e.g. v1.0)"
         required: true
-        default: v1.0
+        default: v2.6
         type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -26,6 +29,8 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.version }}
           name: "Models ${{ github.event.inputs.version }}"
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           files: |
             dist/models.zip
             dist/paddle-ocr.zip

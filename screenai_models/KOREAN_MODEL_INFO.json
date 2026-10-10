@@ -1,0 +1,45 @@
+{
+  "source_archive": "screen-ai-linux.zip",
+  "equivalent_archive": "screen-ai-windows-amd64.zip",
+  "desktop_runtime_version": "153.3.0.0",
+  "model_training_date": null,
+  "recognition_directory": "third_party/lens/line_recognition/v678672708",
+  "decoder_config": "recognizer_kore_lm_config.pb",
+  "files": {
+    "kore.tflite": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore.tflite",
+      "size": 3161520,
+      "sha256": "edb62d93072050fb1c8cac554ffd797f3b00f96015822e367f2a10a50e5680c8"
+    },
+    "kore_label_map.pb": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore_label_map.pb",
+      "size": 37170,
+      "sha256": "b1965df398549a401d87568e8518cacebdafc43e9c29b459fd1b72f5c508d2b5"
+    },
+    "kore_prior.pb": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore_prior.pb",
+      "size": 15144,
+      "sha256": "b230eb9d4b56f53513575957de3dcb21993875aeb7ee7e934a364bb6e623c604"
+    },
+    "kore_lm.fst": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore_lm.fst",
+      "size": 2135008,
+      "sha256": "1e30d1dd3517166c570f671790de19435c556619cd8b0516ce952923a6fb7550"
+    },
+    "kore_lm.syms": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore_lm.syms",
+      "size": 87784,
+      "sha256": "2b5598d1419107bac3eaf679fa9c0c1bec6b3d283e3718d6ea3368f6311fe6de"
+    },
+    "recognizer_kore_lm_config.pb": {
+      "source": "resources/gocr/gocr_models/line_recognition_mobile_convnext320_omni/kore_fst_config.pb",
+      "size": 543,
+      "sha256": "21f4062217f49549590f32cce22c208536771d177c4d29123dd935c9d134c850"
+    }
+  },
+  "validation": {
+    "sha256_verified": true,
+    "config_resource_references_verified": true,
+    "android_inference_tested": false
+  }
+}

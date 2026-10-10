@@ -1,0 +1,6 @@
+# Preserve exact downloadable payload bytes and provenance hashes.
+paddle_ocr/** -text -diff
+screenai_models/** -text -diff
+paddle_ocr/*.param diff whitespace=cr-at-eol
+paddle_ocr/*.json diff
+screenai_models/*.json diff
