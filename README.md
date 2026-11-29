@@ -14,32 +14,33 @@ paddle_ocr/        # Paddle OCR: PP-OCRv6 manga NCNN models + prebuilt libpaddle
 Trigger the `Release Models` workflow manually with a version tag:
 
 ```bash
-gh workflow run release-models.yml -f version=v2.6
+gh workflow run release-models.yml -f version=v2.7
 ```
 
 Or use the GitHub UI: Actions → Release Models → Run workflow.
 
-## Paddle OCR v0.2
+## Paddle OCR v0.3
 
-The Paddle payload uses Kellenok's manga detector and recognizer v0.2,
+The Paddle payload uses Kellenok's manga detector and recognizer v0.3,
 from [PP-OCRv6_manga](https://huggingface.co/Kellenok/PP-OCRv6_manga)
-at revision `8ee29e094b6aac77dd067c70805438782fa16ab0`.
+at revision `d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a`.
 Weights remain NCNN FP16: detection is 866,916 bytes and recognition is
-10,562,152 bytes, exactly the same sizes as the previous bundle.
-The 18,708-symbol dictionary is unchanged.
+10,645,644 bytes. The dictionary expands to 19,053 symbols (100% JIS X 0208
+Level 1 & Level 2 coverage, +345 kanji over v0.2).
 
 [MODEL_INFO.json](paddle_ocr/MODEL_INFO.json) records source and payload SHA-256
 hashes, tool versions, and desktop CPU validation results.
 
-Upstream v0.2 retrains detection on more manga, webtoon, and illustration data,
-and improves rare-kanji and sound-effect recognition. Its model card reports
-combined end-to-end CER improving from 13.81% to 11.34%.
+Upstream v0.3 refines detection line boundaries and false positives on
+illustrations, expands the recognizer dictionary to full JIS X 0208 Level 1 &
+Level 2 coverage, and reduces rare-kanji substitutions. Its model card reports
+combined end-to-end CER improving from 8.27% (v0.2) to 7.57% (v0.3).
 These are upstream benchmarks, not measurements of this NCNN conversion.
 
 ### Rebuild the NCNN payload
 
-Download the FP32 source files `det/manga_det_v0.2.onnx`,
-`rec/manga_rec_v0.2.onnx`, and `ppocrv6_dict.txt` from the pinned revision.
+Download the FP32 source files `det/manga_det.onnx`,
+`rec/manga_rec.onnx`, and `ppocrv6_dict.txt` from the pinned revision.
 Keep their directory structure in a local source directory.
 Install pnnx 20260526 and obtain ncnnoptimize from NCNN 20260526.
 Then convert into a staging directory:
@@ -56,10 +57,10 @@ It does not create or publish a release.
 
 Desktop CPU validation compares NCNN against the FP32 ONNX sources at
 detector sizes 128x128, 480x640, and 960x960, and recognizer widths
-16, 128, 320, and 640 (height 48). A rendered text page gives 99.985%
+16, 128, 320, and 640 (height 48). A rendered text page gives 99.994%
 detection-mask agreement, and both runtimes decode the sample as
-"Hello Manga". Android device validation and full manga accuracy
-benchmarks have not been run.
+"Hello Manga" (plus Japanese rare-kanji sample "こんにちは鱶毟栃呟" in NCNN).
+Android device validation and full manga accuracy benchmarks have not been run.
 
 Upstream's demo also uses pixel-budget resizing for long webtoon strips and
 a 2400-pixel recognition width for extremely wide lines. Those are inference

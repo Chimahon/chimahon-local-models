@@ -156,4 +156,4 @@ BinaryOp mul_22 2 1 135 137 177 0=2
 BinaryOp add_23 2 1 176 177 178
 Squeeze squeeze_102 1 1 178 179 -23303=1,1
 Permute permute_94 1 1 179 180 0=1
-Gemm gemm_4 1 1 180 output 3=1 5=1 6=1 8=18710 9=120 10=4
+Gemm gemm_4 1 1 180 output 3=1 5=1 6=1 8=19055 9=120 10=4

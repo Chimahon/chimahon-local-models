@@ -1,24 +1,24 @@
 {
-  "modelVersion": "v0.2",
+  "modelVersion": "v0.3",
   "upstream": {
     "repository": "Kellenok/PP-OCRv6_manga",
-    "revision": "8ee29e094b6aac77dd067c70805438782fa16ab0",
+    "revision": "d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a",
     "url": "https://huggingface.co/Kellenok/PP-OCRv6_manga",
     "sources": [
       {
-        "name": "det/manga_det_v0.2.onnx",
-        "bytes": 1816954,
-        "sha256": "d132078c46e292b226fb5a2ca52a7612ad319262dfdf493e7d8e3be435295978"
+        "name": "det/manga_det.onnx",
+        "bytes": 1816958,
+        "sha256": "97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172"
       },
       {
-        "name": "rec/manga_rec_v0.2.onnx",
-        "bytes": 21167540,
-        "sha256": "de12c84c63e62c80339e882e675983d886670dcb6f0147e1ed041afd6fa81888"
+        "name": "rec/manga_rec.onnx",
+        "bytes": 21334702,
+        "sha256": "5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540"
       },
       {
         "name": "ppocrv6_dict.txt",
-        "bytes": 74947,
-        "sha256": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d"
+        "bytes": 76327,
+        "sha256": "4f0f8971ecb95e3a4d278985d6eaac154413e81fda0b4c941db17389580e9e9b"
       }
     ]
   },
@@ -36,27 +36,27 @@
     {
       "file": "manga_det_fp16.param",
       "bytes": 10116,
-      "sha256": "39604b8f4b37590302b2ce091d73170d2be85b0cd4e66a5aac00605ba06fd3f8"
+      "sha256": "78d0bb997f9fd0f5df3acaf7c0da2930ae019c7e87d7f9344f6c569f96002328"
     },
     {
       "file": "manga_det_fp16.bin",
       "bytes": 866916,
-      "sha256": "cea23f2efa8905427ed8fcf7aa9a9d8b814e1867063adc4e9fc1482e8cdbbb6d"
+      "sha256": "9563c11e520a1b2cd3447d2d20d55ec3ccf91ab0aa77a06a5fc1ca18e79324fc"
     },
     {
       "file": "manga_rec_fp16.param",
       "bytes": 7218,
-      "sha256": "2070a3f9eb673060044c6cabbfd29b64fa957e88f1904b92139deafe8d735f01"
+      "sha256": "bb68dffc5a2798baa5783490d0c47ff9eae93066bfc1e5f67b358705ecd60aa"
     },
     {
       "file": "manga_rec_fp16.bin",
-      "bytes": 10562152,
-      "sha256": "1258588dd82a66edb7f88ae42043d2b174638183ed0688af0ec3baa9ce5e9956"
+      "bytes": 10645644,
+      "sha256": "81fe4cbe5cde63733675ee83dbe76c6d3a3bc74b02c69d676792a9a9579878aa"
     },
     {
       "file": "ppocrv6_dict.txt",
-      "bytes": 93655,
-      "sha256": "769e7fa79bb297b5f18d8dbd149e364a45bc61f2b3f574e5ea836f0b261c23a6"
+      "bytes": 95380,
+      "sha256": "9532438b25015805d1e2f9b73b24ba36ed5a36e9ff2ae30d3708c082b283897c"
     }
   ],
   "validation": {
@@ -65,135 +65,75 @@
       "pnnx": "20260526",
       "ncnn": "1.0.20260526",
       "onnx": "1.22.0",
-      "onnxruntime": "1.26.0"
+      "onnxruntime": "1.27.0"
     },
     "cases": [
       {
         "model": "det",
-        "input": [
-          1,
-          3,
-          128,
-          128
-        ],
-        "output": [
-          128,
-          128
-        ],
-        "mean_abs_error": 7.117421318980632e-8,
-        "max_abs_error": 0.000002372249582549557
+        "input": [1, 3, 128, 128],
+        "output": [128, 128],
+        "mean_abs_error": 2.097334572681575e-7,
+        "max_abs_error": 0.0000044535918277688324
       },
       {
         "model": "det",
-        "input": [
-          1,
-          3,
-          480,
-          640
-        ],
-        "output": [
-          480,
-          640
-        ],
-        "mean_abs_error": 0.000006270563517318806,
-        "max_abs_error": 0.0003285601269453764
+        "input": [1, 3, 480, 640],
+        "output": [480, 640],
+        "mean_abs_error": 0.000054603697208222,
+        "max_abs_error": 0.014740150421857834
       },
       {
         "model": "det",
-        "input": [
-          1,
-          3,
-          960,
-          960
-        ],
-        "output": [
-          960,
-          960
-        ],
-        "mean_abs_error": 0.000010013677638198715,
-        "max_abs_error": 0.0006244413089007139
+        "input": [1, 3, 960, 960],
+        "output": [960, 960],
+        "mean_abs_error": 0.00007746814662823454,
+        "max_abs_error": 0.006064841523766518
       },
       {
         "model": "rec",
-        "input": [
-          1,
-          3,
-          48,
-          16
-        ],
-        "output": [
-          2,
-          18710
-        ],
-        "mean_abs_error": 0.013612749055027962,
-        "max_abs_error": 0.08356142044067383,
-        "argmax_agreement": 1,
-        "mean_probability_error": 9.859300007519778e-7,
-        "max_probability_error": 0.013345956802368164
+        "input": [1, 3, 48, 16],
+        "output": [2, 19055],
+        "argmax_agreement": 1.0,
+        "mean_probability_error": 6.80140431086329e-7,
+        "max_probability_error": 0.010569155216217041
       },
       {
         "model": "rec",
-        "input": [
-          1,
-          3,
-          48,
-          128
-        ],
-        "output": [
-          16,
-          18710
-        ],
-        "mean_abs_error": 0.0696546658873558,
-        "max_abs_error": 0.32815074920654297,
-        "argmax_agreement": 1,
-        "mean_probability_error": 0.000001154563278760179,
-        "max_probability_error": 0.006432816386222839
+        "input": [1, 3, 48, 128],
+        "output": [16, 19055],
+        "argmax_agreement": 1.0,
+        "mean_probability_error": 2.85270346012112e-7,
+        "max_probability_error": 0.00350053608417511
       },
       {
         "model": "rec",
-        "input": [
-          1,
-          3,
-          48,
-          320
-        ],
-        "output": [
-          40,
-          18710
-        ],
-        "mean_abs_error": 0.03625097498297691,
-        "max_abs_error": 0.17912672460079193,
-        "argmax_agreement": 0.95,
-        "mean_probability_error": 0.0000018019169374383637,
-        "max_probability_error": 0.007919326424598694
+        "input": [1, 3, 48, 320],
+        "output": [40, 19055],
+        "argmax_agreement": 1.0,
+        "mean_probability_error": 5.112025860398717e-7,
+        "max_probability_error": 0.005436599254608154
       },
       {
         "model": "rec",
-        "input": [
-          1,
-          3,
-          48,
-          640
-        ],
-        "output": [
-          80,
-          18710
-        ],
-        "mean_abs_error": 0.02244184911251068,
-        "max_abs_error": 0.1458110809326172,
-        "argmax_agreement": 1,
-        "mean_probability_error": 8.291456197184743e-7,
-        "max_probability_error": 0.010400906205177307
+        "input": [1, 3, 48, 640],
+        "output": [80, 19055],
+        "argmax_agreement": 1.0,
+        "mean_probability_error": 4.87525312564685e-7,
+        "max_probability_error": 0.0042105913162231445
       }
     ],
     "textSample": {
       "ncnn": "Hello Manga",
       "onnx": "Hello Manga"
     },
+    "japaneseRareKanjiSample": {
+      "input": "こんにちは鱶毟栃呟",
+      "ncnn": "こんにちは鱶毟栃呟"
+    },
     "detectionSample": {
-      "mask_agreement": 0.999853515625,
-      "mean_abs_error": 0.00011854583135573193,
-      "detected_pixels": 7356
+      "mask_agreement": 0.9999427795410156,
+      "mean_abs_error": 0.000055359399993903935,
+      "detected_pixels": 5051
     },
     "note": "Desktop CPU checks only; Android device validation and full manga accuracy benchmarks remain for release review."
   }

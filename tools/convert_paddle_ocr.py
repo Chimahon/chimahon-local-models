@@ -38,12 +38,13 @@ def main():
     parser.add_argument('--source', type=Path, required=True, help='Directory with det/, rec/ and ppocrv6_dict.txt')
     parser.add_argument('--output', type=Path, required=True, help='Staging output directory')
     parser.add_argument('--ncnnoptimize', type=Path, required=True)
-    parser.add_argument('--version', default='v0.2')
+    parser.add_argument('--version', default='', help='Optional upstream filename suffix (e.g. v0.2)')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     shapes = {'det': ('[1,3,960,960]', '[1,3,480,640]'), 'rec': ('[1,3,48,320]', '[1,3,48,640]')}
     for name, (shape, second_shape) in shapes.items():
-        model = args.source / name / f'manga_{name}_{args.version}.onnx'
+        filename = f'manga_{name}_{args.version}.onnx' if args.version else f'manga_{name}.onnx'
+        model = args.source / name / filename
         # Two input shapes keep spatial dimensions dynamic.
         subprocess.run(['pnnx', str(model), f'inputshape={shape}', f'inputshape2={second_shape}', 'fp16=1'], check=True)
         param = args.output / f'manga_{name}_fp16.param'
