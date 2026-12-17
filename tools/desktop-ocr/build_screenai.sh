@@ -159,6 +159,23 @@ if old_export in cm:
     cm = cm.replace(old_export, new_export, 1)
 
 cm_path.write_text(cm, encoding="utf-8")
+
+# MinGW x86-64 baseline lacks SSE4.1 roundss, so __builtin_roundevenf emits an external call to roundevenf absent from libm.
+c_api_path = cpp / "capi/c_api.cc"
+c_api = c_api_path.read_text(encoding="utf-8")
+shim = (
+    "\n#if defined(__MINGW32__)\n"
+    "#include <cmath>\n"
+    "extern \"C\" float roundevenf(float x) {\n"
+    "  if (!(x == x) || std::fabs(x) >= 8388608.0f) return x;\n"
+    "  const float magic = std::copysign(8388608.0f, x);\n"
+    "  volatile float s = x + magic;\n"
+    "  return std::copysign(s - magic, x);\n"
+    "}\n"
+    "#endif\n"
+)
+if "extern \"C\" float roundevenf" not in c_api:
+    c_api_path.write_text(c_api + shim, encoding="utf-8")
 PY
 
 build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
