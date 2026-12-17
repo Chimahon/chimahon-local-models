@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Build AuroraWright/screenai_ocr (C++ reimplementation of Chrome ScreenAI OCR)
+# on Linux (GitHub Actions or Google Colab):
+#   out/linux/libchromescreenai.so                 (native Linux x86_64)
+#   out/windows/chromescreenai.dll                 (Windows x86_64, MinGW cross)
+#   out/android/arm64-v8a/libchromescreenai.so     (Android ARM64, optional)
+#   out/android/armeabi-v7a/libchromescreenai.so   (Android ARMv7, optional)
+#
+# Environment knobs:
+#   TARGETS="linux windows"   (default: "linux windows arm64 armv7")
+#   SKIP_APT=1                (skip apt-get when dependencies are preinstalled)
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+WORK="${WORK:-${RUNNER_TEMP:-$HOME}/screenai-build}"
+TARGETS="${TARGETS:-linux windows arm64 armv7}"
+SKIP_APT="${SKIP_APT:-0}"
+mkdir -p "$WORK" && cd "$WORK"
+
+has_target() {
+  case " $TARGETS " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if [ "$SKIP_APT" != "1" ]; then
+  echo "=== apt deps (clang, ninja, cmake, mingw) ==="
+  sudo apt-get update -qq || true
+  sudo apt-get install -y -qq clang ninja-build cmake g++-mingw-w64-x86-64 git curl unzip > /dev/null
+fi
+
+TF_VER=2.21.0
+TF_DIR="$WORK/tensorflow-$TF_VER"
+FC_CACHE="$WORK/fc-cache"
+mkdir -p "$WORK/deps" "$FC_CACHE" "$WORK/out"
+
+fetch_zip() { # fetch_zip <url> <dest-zip> <extract-dir>
+  local url="$1" zipfile="$2" dest="$3"
+  echo "downloading $url"
+  curl -fSL --retry 3 --retry-delay 5 -A "chimahon-screenai-build" -o "$zipfile" "$url" || {
+    echo "ERROR: download failed for $url" >&2; exit 1; }
+  if ! unzip -tq "$zipfile" > /dev/null 2>&1; then
+    echo "ERROR: downloaded file is not a valid zip: $url" >&2
+    head -c 300 "$zipfile" >&2 || true; echo >&2
+    exit 1
+  fi
+  unzip -q -o "$zipfile" -d "$dest"
+  rm -f "$zipfile"
+}
+
+echo "=== fetch pinned sources ==="
+if [ ! -f "$TF_DIR/tensorflow/lite/delegates/xnnpack/macros.h" ]; then
+  rm -rf "$TF_DIR"
+  fetch_zip "https://codeload.github.com/tensorflow/tensorflow/zip/refs/tags/v$TF_VER" "$WORK/tf.zip" "$WORK"
+fi
+
+XNNPACK_REV=28d1fc6d908bc4d80920be989177b7eb1a4aebc8
+CPUINFO_REV=66ee79c038d70dad9f08705b2c9b3e58f6d8f512
+PTHREADPOOL_REV=15a6644ba1c45f1acc16ac1e883efc3e56c6bed2
+KLEIDIAI_REV=5147983e14600ce7f8a6583dc04ba07753ac54c4
+
+XNNPACK="$WORK/deps/XNNPACK-$XNNPACK_REV"
+CPUINFO="$WORK/deps/cpuinfo-$CPUINFO_REV"
+PTHREADPOOL="$WORK/deps/pthreadpool-$PTHREADPOOL_REV"
+KLEIDIAI="$WORK/deps/kleidiai-$KLEIDIAI_REV"
+
+[ -f "$XNNPACK/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/XNNPACK/zip/$XNNPACK_REV" "$WORK/xnnpack.zip" "$WORK/deps"
+[ -f "$CPUINFO/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/pytorch/cpuinfo/zip/$CPUINFO_REV" "$WORK/cpuinfo.zip" "$WORK/deps"
+[ -f "$PTHREADPOOL/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/pthreadpool/zip/$PTHREADPOOL_REV" "$WORK/pthreadpool.zip" "$WORK/deps"
+if has_target arm64 || has_target armv7; then
+  [ -f "$KLEIDIAI/CMakeLists.txt" ] || fetch_zip "https://gitlab.arm.com/kleidi/kleidiai/-/archive/$KLEIDIAI_REV/kleidiai-$KLEIDIAI_REV.zip" "$WORK/kleidiai.zip" "$WORK/deps"
+fi
+
+if [ ! -d "$WORK/screenai_ocr/.git" ]; then
+  rm -rf "$WORK/screenai_ocr"
+  git clone --depth 1 https://github.com/AuroraWright/screenai_ocr "$WORK/screenai_ocr"
+fi
+
+build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
+  local dir="$1"; shift
+  local expected_cc="" arg=""
+  for arg in "$@"; do
+    case "$arg" in
+      -DCMAKE_C_COMPILER=*) expected_cc="${arg#*=}" ;;
+    esac
+  done
+  if [ -d "$dir/tensorflow-src" ] || [ -d "$dir/_deps/tensorflow-subbuild" ] ||
+     { [ -f "$dir/CMakeCache.txt" ] && {
+         ! grep -q "TENSORFLOW_SOURCE_DIR:.*=$TF_DIR$" "$dir/CMakeCache.txt" ||
+         { [ -n "$expected_cc" ] && ! grep -Eq "CMAKE_C_COMPILER:(FILEPATH|STRING)=.*${expected_cc##*/}$" "$dir/CMakeCache.txt"; };
+       }; }; then
+    echo "removing stale cache in $dir"
+    rm -rf "$dir"
+  fi
+  cmake -S "$TF_DIR/tensorflow/lite" -B "$dir" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS=-ffp-contract=off \
+    -DCMAKE_CXX_FLAGS=-ffp-contract=off \
+    -DTENSORFLOW_SOURCE_DIR="$TF_DIR" \
+    -DFETCHCONTENT_BASE_DIR="$FC_CACHE" \
+    -DTFLITE_ENABLE_XNNPACK=ON \
+    -DFETCHCONTENT_SOURCE_DIR_XNNPACK="$XNNPACK" \
+    -DFETCHCONTENT_SOURCE_DIR_CPUINFO="$CPUINFO" \
+    -DFETCHCONTENT_SOURCE_DIR_PTHREADPOOL="$PTHREADPOOL" \
+    -DCPUINFO_SOURCE_DIR="$CPUINFO" \
+    -DPTHREADPOOL_SOURCE_DIR="$PTHREADPOOL" "$@"
+  cmake --build "$dir" -j"$(nproc)" --target tensorflow-lite
+}
+
+FLATC_FLAG=()
+if has_target linux || has_target windows || has_target arm64 || has_target armv7; then
+  echo "=== build TFLite (Linux clang native + host flatc) ==="
+  build_tflite "$WORK/tflite_linux" \
+    -DCMAKE_C_COMPILER=clang \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DTFLITE_ENABLE_NNAPI=OFF
+  cmake --build "$WORK/tflite_linux" -j"$(nproc)" --target flatbuffers-flatc
+  if [ -x "$WORK/tflite_linux/flatbuffers-flatc/bin/flatc" ]; then
+    FLATC_FLAG=(
+      "-DTFLITE_HOST_TOOLS_DIR=$WORK/tflite_linux"
+      "-DFLATBUFFERS_FLATC_EXECUTABLE=$WORK/tflite_linux/flatbuffers-flatc/bin/flatc"
+    )
+  fi
+fi
+
+if has_target linux; then
+  echo "=== build screenai_ocr: Linux .so ==="
+  if [ -f "$WORK/screenai_ocr/build-linux/CMakeCache.txt" ] &&
+     ! grep -Eq "CMAKE_CXX_COMPILER:(FILEPATH|STRING)=.*clang\+\+$" "$WORK/screenai_ocr/build-linux/CMakeCache.txt"; then
+    rm -rf "$WORK/screenai_ocr/build-linux"
+  fi
+  cmake -S "$WORK/screenai_ocr/cpp" -B "$WORK/screenai_ocr/build-linux" -G Ninja \
+    -DCMAKE_C_COMPILER=clang \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE" \
+    -DTFLITE_SOURCE_DIR="$TF_DIR" \
+    -DTFLITE_BUILD_DIR="$WORK/tflite_linux"
+  cmake --build "$WORK/screenai_ocr/build-linux" -j"$(nproc)" --target chromescreenai run_ocr
+  mkdir -p "$WORK/out/linux"
+  cp "$WORK/screenai_ocr/build-linux/libchromescreenai.so" "$WORK/out/linux/"
+  strip --strip-unneeded "$WORK/out/linux/libchromescreenai.so" || true
+  cp "$WORK/screenai_ocr/build-linux/run_ocr" "$WORK/out/linux/" || true
+fi
+
+if has_target windows; then
+  echo "=== build TFLite + screenai_ocr: Windows DLL (MinGW POSIX threads) ==="
+  MINGW_CC="$(command -v x86_64-w64-mingw32-gcc-posix || command -v x86_64-w64-mingw32-gcc)"
+  MINGW_CXX="$(command -v x86_64-w64-mingw32-g++-posix || command -v x86_64-w64-mingw32-g++)"
+  build_tflite "$WORK/tflite_win" \
+    -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_C_COMPILER="$MINGW_CC" \
+    -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
+    -DTFLITE_ENABLE_NNAPI=OFF \
+    -DTFLITE_ENABLE_MMAP=OFF \
+    "${FLATC_FLAG[@]}"
+  cmake -S "$WORK/screenai_ocr/cpp" -B "$WORK/screenai_ocr/build-win" -G Ninja \
+    -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_C_COMPILER="$MINGW_CC" \
+    -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
+    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
+    -DTFLITE_SOURCE_DIR="$TF_DIR" \
+    -DTFLITE_BUILD_DIR="$WORK/tflite_win"
+  cmake --build "$WORK/screenai_ocr/build-win" -j"$(nproc)" --target chromescreenai
+  mkdir -p "$WORK/out/windows"
+  cp "$WORK/screenai_ocr/build-win/libchromescreenai.so" "$WORK/out/windows/chromescreenai.dll"
+  x86_64-w64-mingw32-strip --strip-unneeded "$WORK/out/windows/chromescreenai.dll" || true
+  rm -rf "$WORK/tflite_win" "$WORK/screenai_ocr/build-win"
+fi
+
+if has_target arm64 || has_target armv7; then
+  echo "=== Android NDK + TFLite/screenai ==="
+  NDK_VER=r27
+  [ -d "$WORK/android-ndk-$NDK_VER" ] || fetch_zip "https://dl.google.com/android/repository/android-ndk-$NDK_VER-linux.zip" "$WORK/ndk.zip" "$WORK"
+  NDK="$WORK/android-ndk-$NDK_VER"
+  TOOLCHAIN="$NDK/build/cmake/android.toolchain.cmake"
+  for ABI in arm64-v8a armeabi-v7a; do
+    if [ "$ABI" = "arm64-v8a" ] && ! has_target arm64; then continue; fi
+    if [ "$ABI" = "armeabi-v7a" ] && ! has_target armv7; then continue; fi
+    build_tflite "$WORK/tflite_android_$ABI" \
+      -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+      -DANDROID_ABI="$ABI" \
+      -DANDROID_PLATFORM=android-26 \
+      -DANDROID_STL=c++_static \
+      -DKLEIDIAI_SOURCE_DIR="$KLEIDIAI" \
+      "${FLATC_FLAG[@]}"
+    cmake -S "$WORK/screenai_ocr/cpp" -B "$WORK/screenai_ocr/build-android-$ABI" -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+      -DANDROID_ABI="$ABI" \
+      -DANDROID_PLATFORM=android-26 \
+      -DANDROID_STL=c++_static \
+      -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE" \
+      -DTFLITE_SOURCE_DIR="$TF_DIR" \
+      -DTFLITE_BUILD_DIR="$WORK/tflite_android_$ABI"
+    cmake --build "$WORK/screenai_ocr/build-android-$ABI" -j"$(nproc)" --target chromescreenai
+    mkdir -p "$WORK/out/android/$ABI"
+    cp "$WORK/screenai_ocr/build-android-$ABI/libchromescreenai.so" "$WORK/out/android/$ABI/"
+    rm -rf "$WORK/tflite_android_$ABI" "$WORK/screenai_ocr/build-android-$ABI"
+  done
+fi
+
+echo "=== artifacts ==="
+find "$WORK/out" -maxdepth 3 -type f -exec ls -lh {} +

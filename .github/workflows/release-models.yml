@@ -4,25 +4,152 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version tag (e.g. v1.0)"
+        description: "Release version tag (e.g. v2.8)"
         required: true
-        default: v2.6
+        default: v2.8
         type: string
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-screenai:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang ninja-build g++-mingw-w64-x86-64 git curl unzip binutils-mingw-w64-x86-64
+
+      - uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: ~3.31.0
+
+      - name: Build ScreenAI C++ libraries (Linux + Windows)
+        env:
+          TARGETS: "linux windows"
+          SKIP_APT: "1"
+        run: |
+          bash tools/desktop-ocr/build_screenai.sh
+          nm -D "$RUNNER_TEMP/screenai-build/out/linux/libchromescreenai.so" | grep -q PerformOCR
+          x86_64-w64-mingw32-objdump -p "$RUNNER_TEMP/screenai-build/out/windows/chromescreenai.dll" | grep -q PerformOCR
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenai-desktop
+          path: |
+            ${{ runner.temp }}/screenai-build/out/linux/libchromescreenai.so
+            ${{ runner.temp }}/screenai-build/out/windows/chromescreenai.dll
+
+  build-paddle:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build g++-mingw-w64-x86-64 curl unzip binutils-mingw-w64-x86-64
+
+      - uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: ~3.31.0
+
+      - name: Fetch NCNN source
+        run: |
+          curl -fSL --retry 3 -o "$RUNNER_TEMP/ncnn.zip" https://github.com/Tencent/ncnn/releases/download/20260526/ncnn-20260526-full-source.zip
+          unzip -q "$RUNNER_TEMP/ncnn.zip" -d "$RUNNER_TEMP/ncnn-extract"
+          rm -f "$RUNNER_TEMP/ncnn.zip"
+          if [ -f "$RUNNER_TEMP/ncnn-extract/CMakeLists.txt" ]; then
+            echo "NCNN_SRC=$RUNNER_TEMP/ncnn-extract" >> "$GITHUB_ENV"
+          else
+            NCNN_DIR="$(find "$RUNNER_TEMP/ncnn-extract" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+            echo "NCNN_SRC=$NCNN_DIR" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build PaddleOCR Linux (.so)
+        run: |
+          cmake -S tools/desktop-ocr/paddle -B "$RUNNER_TEMP/paddle-linux" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNCNN_SOURCE_DIR="$NCNN_SRC"
+          cmake --build "$RUNNER_TEMP/paddle-linux" -j"$(nproc)" --target paddle_ocr
+          mkdir -p "$RUNNER_TEMP/paddle-out/linux"
+          cp "$RUNNER_TEMP/paddle-linux/libpaddle_ocr.so" "$RUNNER_TEMP/paddle-out/linux/"
+          strip --strip-unneeded "$RUNNER_TEMP/paddle-out/linux/libpaddle_ocr.so"
+          nm -D "$RUNNER_TEMP/paddle-out/linux/libpaddle_ocr.so" | grep -q Java_chimahon_local_ocr_PaddleOcrEngine_nativeInit
+
+      - name: Build PaddleOCR Windows (.dll)
+        run: |
+          MINGW_CC="$(command -v x86_64-w64-mingw32-gcc-posix || command -v x86_64-w64-mingw32-gcc)"
+          MINGW_CXX="$(command -v x86_64-w64-mingw32-g++-posix || command -v x86_64-w64-mingw32-g++)"
+          cmake -S tools/desktop-ocr/paddle -B "$RUNNER_TEMP/paddle-win" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Windows \
+            -DCMAKE_C_COMPILER="$MINGW_CC" \
+            -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
+            -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601" \
+            -DCMAKE_CXX_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601" \
+            -DNCNN_SOURCE_DIR="$NCNN_SRC"
+          cmake --build "$RUNNER_TEMP/paddle-win" -j"$(nproc)" --target paddle_ocr
+          mkdir -p "$RUNNER_TEMP/paddle-out/windows"
+          cp "$RUNNER_TEMP/paddle-win/libpaddle_ocr.dll" "$RUNNER_TEMP/paddle-out/windows/"
+          x86_64-w64-mingw32-strip --strip-unneeded "$RUNNER_TEMP/paddle-out/windows/libpaddle_ocr.dll"
+          x86_64-w64-mingw32-objdump -p "$RUNNER_TEMP/paddle-out/windows/libpaddle_ocr.dll" | grep -q Java_chimahon_local_ocr_PaddleOcrEngine_nativeInit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paddle-desktop
+          path: |
+            ${{ runner.temp }}/paddle-out/linux/libpaddle_ocr.so
+            ${{ runner.temp }}/paddle-out/windows/libpaddle_ocr.dll
+
+  release:
+    needs: [build-screenai, build-paddle]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build model archives
+      - uses: actions/download-artifact@v4
+        with:
+          path: _artifacts
+
+      - name: Build release archives
         run: |
           mkdir -p dist
           zip -r dist/models.zip screenai_models/
           zip -r dist/paddle-ocr.zip paddle_ocr/
+
+          mkdir -p stage-sa-win/screenai_models/lib/windows-x64 stage-sa-lin/screenai_models/lib/linux-x64
+          cp -r screenai_models/* stage-sa-win/screenai_models/
+          rm -rf stage-sa-win/screenai_models/lib/arm64-v8a stage-sa-win/screenai_models/lib/armeabi-v7a
+          cp "$(find _artifacts -name chromescreenai.dll -print -quit)" stage-sa-win/screenai_models/lib/windows-x64/chromescreenai.dll
+          (cd stage-sa-win && zip -r "$GITHUB_WORKSPACE/dist/screenai-windows-x64.zip" screenai_models/)
+
+          cp -r screenai_models/* stage-sa-lin/screenai_models/
+          rm -rf stage-sa-lin/screenai_models/lib/arm64-v8a stage-sa-lin/screenai_models/lib/armeabi-v7a
+          cp "$(find _artifacts -name libchromescreenai.so -print -quit)" stage-sa-lin/screenai_models/lib/linux-x64/libchromescreenai.so
+          (cd stage-sa-lin && zip -r "$GITHUB_WORKSPACE/dist/screenai-linux-x64.zip" screenai_models/)
+
+          mkdir -p stage-pd-win/paddle_ocr/lib/windows-x64 stage-pd-lin/paddle_ocr/lib/linux-x64
+          cp -r paddle_ocr/* stage-pd-win/paddle_ocr/
+          rm -rf stage-pd-win/paddle_ocr/lib/arm64-v8a stage-pd-win/paddle_ocr/lib/armeabi-v7a
+          cp "$(find _artifacts -name libpaddle_ocr.dll -print -quit)" stage-pd-win/paddle_ocr/lib/windows-x64/libpaddle_ocr.dll
+          (cd stage-pd-win && zip -r "$GITHUB_WORKSPACE/dist/paddle-ocr-windows-x64.zip" paddle_ocr/)
+
+          cp -r paddle_ocr/* stage-pd-lin/paddle_ocr/
+          rm -rf stage-pd-lin/paddle_ocr/lib/arm64-v8a stage-pd-lin/paddle_ocr/lib/armeabi-v7a
+          cp "$(find _artifacts -name libpaddle_ocr.so -print -quit)" stage-pd-lin/paddle_ocr/lib/linux-x64/libpaddle_ocr.so
+          (cd stage-pd-lin && zip -r "$GITHUB_WORKSPACE/dist/paddle-ocr-linux-x64.zip" paddle_ocr/)
+
+          rm -rf stage-* _artifacts
+          ls -lh dist/
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -34,3 +161,7 @@ jobs:
           files: |
             dist/models.zip
             dist/paddle-ocr.zip
+            dist/screenai-windows-x64.zip
+            dist/screenai-linux-x64.zip
+            dist/paddle-ocr-windows-x64.zip
+            dist/paddle-ocr-linux-x64.zip
