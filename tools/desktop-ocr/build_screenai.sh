@@ -79,6 +79,18 @@ KLEIDIAI="$WORK/deps/kleidiai-$KLEIDIAI_REV"
 GEMMLOWP="$WORK/deps/gemmlowp-$GEMMLOWP_REV"
 
 [ -f "$XNNPACK/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/XNNPACK/zip/$XNNPACK_REV" "$WORK/xnnpack.zip" "$WORK/deps"
+# MinGW GCC caps -mpreferred-stack-boundary at 4 on x86_64 Windows ABI (XNNPACK sets =6 under GNU).
+python3 - <<'PY' "$XNNPACK/CMakeLists.txt"
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+old = 'IF(CMAKE_C_COMPILER_ID STREQUAL "GNU")\n          SET_PROPERTY(SOURCE ${ALL_MICROKERNEL_SRCS} APPEND_STRING PROPERTY COMPILE_FLAGS " -mpreferred-stack-boundary=6 -fomit-frame-pointer -mstackrealign -mincoming-stack-boundary=4")'
+new = 'IF(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND MINGW)\n          SET_PROPERTY(SOURCE ${ALL_MICROKERNEL_SRCS} APPEND_STRING PROPERTY COMPILE_FLAGS " -fomit-frame-pointer -mstackrealign")\n        ELSEIF(CMAKE_C_COMPILER_ID STREQUAL "GNU")\n          SET_PROPERTY(SOURCE ${ALL_MICROKERNEL_SRCS} APPEND_STRING PROPERTY COMPILE_FLAGS " -mpreferred-stack-boundary=6 -fomit-frame-pointer -mstackrealign -mincoming-stack-boundary=4")'
+if old in txt and "AND MINGW" not in txt:
+    p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+PY
 [ -f "$CPUINFO/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/pytorch/cpuinfo/zip/$CPUINFO_REV" "$WORK/cpuinfo.zip" "$WORK/deps"
 [ -f "$PTHREADPOOL/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/pthreadpool/zip/$PTHREADPOOL_REV" "$WORK/pthreadpool.zip" "$WORK/deps"
 [ -f "$GEMMLOWP/contrib/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/gemmlowp/zip/$GEMMLOWP_REV" "$WORK/gemmlowp.zip" "$WORK/deps"
