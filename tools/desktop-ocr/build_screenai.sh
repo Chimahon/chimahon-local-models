@@ -58,15 +58,30 @@ XNNPACK_REV=28d1fc6d908bc4d80920be989177b7eb1a4aebc8
 CPUINFO_REV=66ee79c038d70dad9f08705b2c9b3e58f6d8f512
 PTHREADPOOL_REV=15a6644ba1c45f1acc16ac1e883efc3e56c6bed2
 KLEIDIAI_REV=5147983e14600ce7f8a6583dc04ba07753ac54c4
+GEMMLOWP_REV=16e8662c34917be0065110bfcd9cc27d30f52fdf
 
 XNNPACK="$WORK/deps/XNNPACK-$XNNPACK_REV"
 CPUINFO="$WORK/deps/cpuinfo-$CPUINFO_REV"
 PTHREADPOOL="$WORK/deps/pthreadpool-$PTHREADPOOL_REV"
 KLEIDIAI="$WORK/deps/kleidiai-$KLEIDIAI_REV"
+GEMMLOWP="$WORK/deps/gemmlowp-$GEMMLOWP_REV"
 
 [ -f "$XNNPACK/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/XNNPACK/zip/$XNNPACK_REV" "$WORK/xnnpack.zip" "$WORK/deps"
 [ -f "$CPUINFO/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/pytorch/cpuinfo/zip/$CPUINFO_REV" "$WORK/cpuinfo.zip" "$WORK/deps"
 [ -f "$PTHREADPOOL/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/pthreadpool/zip/$PTHREADPOOL_REV" "$WORK/pthreadpool.zip" "$WORK/deps"
+[ -f "$GEMMLOWP/contrib/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/gemmlowp/zip/$GEMMLOWP_REV" "$WORK/gemmlowp.zip" "$WORK/deps"
+# gemmlowp adds MSVC-only slash flags under if(WIN32); guard them with if(MSVC) so MinGW GCC works.
+python3 - <<'PY' "$GEMMLOWP/contrib/CMakeLists.txt"
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+old = "  add_definitions(/bigobj /nologo /EHsc /GF /MP /Gm- /wd4800 /wd4805 /wd4244)"
+new = "  if(MSVC)\n    add_definitions(/bigobj /nologo /EHsc /GF /MP /Gm- /wd4800 /wd4805 /wd4244)\n  endif()"
+if old in txt and "if(MSVC)" not in txt:
+    p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+PY
 # MinGW's stdlib/malloc defines alloca(), causing pthreadpool's "#elif !defined(alloca)" to fall back to missing <alloca.h>.
 python3 - <<'PY' "$PTHREADPOOL/src/pthreads.c"
 from pathlib import Path
@@ -163,6 +178,7 @@ build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
     -DFETCHCONTENT_SOURCE_DIR_XNNPACK="$XNNPACK" \
     -DFETCHCONTENT_SOURCE_DIR_CPUINFO="$CPUINFO" \
     -DFETCHCONTENT_SOURCE_DIR_PTHREADPOOL="$PTHREADPOOL" \
+    -DFETCHCONTENT_SOURCE_DIR_GEMMLOWP="$GEMMLOWP" \
     -DCPUINFO_SOURCE_DIR="$CPUINFO" \
     -DPTHREADPOOL_SOURCE_DIR="$PTHREADPOOL" "$@"
   cmake --build "$dir" -j"$(nproc)" --target tensorflow-lite
