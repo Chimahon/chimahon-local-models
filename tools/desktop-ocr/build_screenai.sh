@@ -100,6 +100,18 @@ if "AND MINGW" not in txt:
     p.write_text(txt2, encoding="utf-8")
 PY
 [ -f "$CPUINFO/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/pytorch/cpuinfo/zip/$CPUINFO_REV" "$WORK/cpuinfo.zip" "$WORK/deps"
+# TFLite sets -DNOMINMAX=1, suppressing <windows.h>'s max() macro used by cpuinfo/src/x86/windows/init.c.
+python3 - <<'PY' "$CPUINFO/src/x86/windows/init.c"
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+if "#ifndef max" not in txt:
+    target = "#include <windows.h>"
+    assert target in txt, "missing #include <windows.h> in cpuinfo windows init.c"
+    p.write_text(txt.replace(target, target + "\n#ifndef max\n#define max(a, b) (((a) > (b)) ? (a) : (b))\n#endif", 1), encoding="utf-8")
+PY
 [ -f "$PTHREADPOOL/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/pthreadpool/zip/$PTHREADPOOL_REV" "$WORK/pthreadpool.zip" "$WORK/deps"
 [ -f "$GEMMLOWP/contrib/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/gemmlowp/zip/$GEMMLOWP_REV" "$WORK/gemmlowp.zip" "$WORK/deps"
 # gemmlowp adds MSVC-only slash flags under if(WIN32); guard them with if(MSVC) so MinGW GCC works.
