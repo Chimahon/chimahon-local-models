@@ -77,12 +77,61 @@ if [ ! -d "$WORK/screenai_ocr/.git" ]; then
   git clone --depth 1 https://github.com/AuroraWright/screenai_ocr "$WORK/screenai_ocr"
 fi
 
+# Patch screenai_ocr CMakeLists for GNU ld archive group order and Windows MinGW DLL exports.
+python3 - <<'PY' "$WORK/screenai_ocr/cpp"
+from pathlib import Path
+import sys
+
+cpp = Path(sys.argv[1])
+exports_txt = (cpp / "capi/exports.txt").read_text(encoding="utf-8").splitlines()
+syms = [line.strip().lstrip("_") for line in exports_txt if line.strip()]
+(cpp / "capi/exports.def").write_text("EXPORTS\n" + "".join(f"  {s}\n" for s in syms), encoding="utf-8")
+
+cm_path = cpp / "CMakeLists.txt"
+cm = cm_path.read_text(encoding="utf-8")
+
+old_link = "target_link_libraries(tflite_prebuilt INTERFACE ${TFLITE_LIBS})"
+new_link = (
+    "if(APPLE)\n"
+    "  target_link_libraries(tflite_prebuilt INTERFACE ${TFLITE_LIBS})\n"
+    "else()\n"
+    "  target_link_libraries(tflite_prebuilt INTERFACE \"-Wl,--start-group\" ${TFLITE_LIBS} \"-Wl,--end-group\")\n"
+    "endif()"
+)
+if old_link in cm:
+    cm = cm.replace(old_link, new_link, 1)
+
+old_export = (
+    "  if(APPLE)\n"
+    "    target_link_options(chromescreenai PRIVATE \"-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/capi/exports.txt\")\n"
+    "  else()\n"
+    "    target_link_options(chromescreenai PRIVATE \"-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/capi/exports.map\")\n"
+    "  endif()"
+)
+new_export = (
+    "  if(APPLE)\n"
+    "    target_link_options(chromescreenai PRIVATE \"-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/capi/exports.txt\")\n"
+    "  elseif(WIN32)\n"
+    "    target_sources(chromescreenai PRIVATE \"${CMAKE_CURRENT_SOURCE_DIR}/capi/exports.def\")\n"
+    "  else()\n"
+    "    target_link_options(chromescreenai PRIVATE \"-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/capi/exports.map\")\n"
+    "  endif()"
+)
+if old_export in cm:
+    cm = cm.replace(old_export, new_export, 1)
+
+cm_path.write_text(cm, encoding="utf-8")
+PY
+
 build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
   local dir="$1"; shift
-  local expected_cc="" arg=""
+  local expected_cc="" cxx_flags="-ffp-contract=off" c_flags="-ffp-contract=off" arg=""
   for arg in "$@"; do
     case "$arg" in
       -DCMAKE_C_COMPILER=*) expected_cc="${arg#*=}" ;;
+      -DCMAKE_SYSTEM_NAME=Windows)
+        cxx_flags="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -Wa,-mbig-obj"
+        ;;
     esac
   done
   if [ -d "$dir/tensorflow-src" ] || [ -d "$dir/_deps/tensorflow-subbuild" ] ||
@@ -95,8 +144,8 @@ build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
   fi
   cmake -S "$TF_DIR/tensorflow/lite" -B "$dir" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_FLAGS=-ffp-contract=off \
-    -DCMAKE_CXX_FLAGS=-ffp-contract=off \
+    -DCMAKE_C_FLAGS="$c_flags" \
+    -DCMAKE_CXX_FLAGS="$cxx_flags" \
     -DTENSORFLOW_SOURCE_DIR="$TF_DIR" \
     -DFETCHCONTENT_BASE_DIR="$FC_CACHE" \
     -DTFLITE_ENABLE_XNNPACK=ON \
@@ -158,7 +207,7 @@ if has_target windows; then
     -DCMAKE_SYSTEM_NAME=Windows \
     -DCMAKE_C_COMPILER="$MINGW_CC" \
     -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
-    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE" \
+    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -Wa,-mbig-obj" \
     -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
     -DTFLITE_SOURCE_DIR="$TF_DIR" \
     -DTFLITE_BUILD_DIR="$WORK/tflite_win"
