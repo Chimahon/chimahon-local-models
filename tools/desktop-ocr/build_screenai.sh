@@ -254,6 +254,8 @@ if has_target windows; then
   MINGW_CXX="$(command -v x86_64-w64-mingw32-g++-posix || command -v x86_64-w64-mingw32-g++)"
   build_tflite "$WORK/tflite_win" \
     -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_SYSTEM_PROCESSOR=AMD64 \
+    -DXNNPACK_ENABLE_ASSEMBLY=OFF \
     -DCMAKE_C_COMPILER="$MINGW_CC" \
     -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
     -DTFLITE_ENABLE_NNAPI=OFF \
@@ -261,6 +263,7 @@ if has_target windows; then
     "${FLATC_FLAG[@]}"
   cmake -S "$WORK/screenai_ocr/cpp" -B "$WORK/screenai_ocr/build-win" -G Ninja \
     -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_SYSTEM_PROCESSOR=AMD64 \
     -DCMAKE_C_COMPILER="$MINGW_CC" \
     -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
     -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -DEIGEN_DONT_ALIGN -Wa,-mbig-obj -DPTHREADPOOL_USE_PTHREADS=1" \
