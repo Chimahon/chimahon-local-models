@@ -169,7 +169,7 @@ build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
       -DCMAKE_C_COMPILER=*) expected_cc="${arg#*=}" ;;
       -DCMAKE_SYSTEM_NAME=Windows)
         c_flags="-ffp-contract=off -DPTHREADPOOL_USE_PTHREADS=1"
-        cxx_flags="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -Wa,-mbig-obj -DPTHREADPOOL_USE_PTHREADS=1"
+        cxx_flags="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -DEIGEN_DONT_ALIGN -Wa,-mbig-obj -DPTHREADPOOL_USE_PTHREADS=1"
         ;;
     esac
   done
@@ -246,7 +246,7 @@ if has_target windows; then
     -DCMAKE_SYSTEM_NAME=Windows \
     -DCMAKE_C_COMPILER="$MINGW_CC" \
     -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
-    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -Wa,-mbig-obj -DPTHREADPOOL_USE_PTHREADS=1" \
+    -DCMAKE_CXX_FLAGS="-ffp-contract=off -DEIGEN_DONT_VECTORIZE -DEIGEN_DONT_ALIGN -Wa,-mbig-obj -DPTHREADPOOL_USE_PTHREADS=1" \
     -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lpthread -Wl,-Bdynamic" \
     -DTFLITE_SOURCE_DIR="$TF_DIR" \
     -DTFLITE_BUILD_DIR="$WORK/tflite_win"
