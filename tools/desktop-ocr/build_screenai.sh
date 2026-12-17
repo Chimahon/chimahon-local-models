@@ -32,8 +32,7 @@ fi
 
 TF_VER=2.21.0
 TF_DIR="$WORK/tensorflow-$TF_VER"
-FC_CACHE="$WORK/fc-cache"
-mkdir -p "$WORK/deps" "$FC_CACHE" "$WORK/out"
+mkdir -p "$WORK/deps" "$WORK/out"
 
 fetch_zip() { # fetch_zip <url> <dest-zip> <extract-dir>
   local url="$1" zipfile="$2" dest="$3"
@@ -147,7 +146,6 @@ build_tflite() { # build_tflite <build-dir> <extra-cmake-args...>
     -DCMAKE_C_FLAGS="$c_flags" \
     -DCMAKE_CXX_FLAGS="$cxx_flags" \
     -DTENSORFLOW_SOURCE_DIR="$TF_DIR" \
-    -DFETCHCONTENT_BASE_DIR="$FC_CACHE" \
     -DTFLITE_ENABLE_XNNPACK=ON \
     -DFETCHCONTENT_SOURCE_DIR_XNNPACK="$XNNPACK" \
     -DFETCHCONTENT_SOURCE_DIR_CPUINFO="$CPUINFO" \
