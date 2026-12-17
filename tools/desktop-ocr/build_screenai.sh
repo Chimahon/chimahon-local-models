@@ -67,6 +67,18 @@ KLEIDIAI="$WORK/deps/kleidiai-$KLEIDIAI_REV"
 [ -f "$XNNPACK/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/XNNPACK/zip/$XNNPACK_REV" "$WORK/xnnpack.zip" "$WORK/deps"
 [ -f "$CPUINFO/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/pytorch/cpuinfo/zip/$CPUINFO_REV" "$WORK/cpuinfo.zip" "$WORK/deps"
 [ -f "$PTHREADPOOL/CMakeLists.txt" ] || fetch_zip "https://codeload.github.com/google/pthreadpool/zip/$PTHREADPOOL_REV" "$WORK/pthreadpool.zip" "$WORK/deps"
+# MinGW's stdlib/malloc defines alloca(), causing pthreadpool's "#elif !defined(alloca)" to fall back to missing <alloca.h>.
+python3 - <<'PY' "$PTHREADPOOL/src/pthreads.c"
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+old = "#if defined(_MSC_VER)\n#include <malloc.h>\n#define alloca _alloca"
+new = "#if defined(__MINGW32__)\n#include <malloc.h>\n#elif defined(_MSC_VER)\n#include <malloc.h>\n#define alloca _alloca"
+if old in txt and "__MINGW32__" not in txt:
+    p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+PY
 if has_target arm64 || has_target armv7; then
   [ -f "$KLEIDIAI/CMakeLists.txt" ] || fetch_zip "https://gitlab.arm.com/kleidi/kleidiai/-/archive/$KLEIDIAI_REV/kleidiai-$KLEIDIAI_REV.zip" "$WORK/kleidiai.zip" "$WORK/deps"
 fi
