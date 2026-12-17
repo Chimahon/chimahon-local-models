@@ -53,6 +53,18 @@ if [ ! -f "$TF_DIR/tensorflow/lite/delegates/xnnpack/macros.h" ]; then
   rm -rf "$TF_DIR"
   fetch_zip "https://codeload.github.com/tensorflow/tensorflow/zip/refs/tags/v$TF_VER" "$WORK/tf.zip" "$WORK"
 fi
+# TensorFlow 2.21.0 gates windows_util.{h,cc} behind _MSC_VER while mmap_handle.cc calls GetLastErrorString() under _WIN32.
+python3 - <<'PY' "$TF_DIR/tensorflow/lite/delegates/xnnpack"
+from pathlib import Path
+import sys
+
+d = Path(sys.argv[1])
+for name in ("windows_util.h", "windows_util.cc"):
+    p = d / name
+    txt = p.read_text(encoding="utf-8")
+    if "#if defined(_MSC_VER)" in txt:
+        p.write_text(txt.replace("#if defined(_MSC_VER)", "#if defined(_WIN32)", 1), encoding="utf-8")
+PY
 
 XNNPACK_REV=28d1fc6d908bc4d80920be989177b7eb1a4aebc8
 CPUINFO_REV=66ee79c038d70dad9f08705b2c9b3e58f6d8f512
