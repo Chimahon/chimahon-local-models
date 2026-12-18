@@ -8,12 +8,18 @@ on:
         required: true
         default: v2.8
         type: string
+      reuse_run_id:
+        description: "Optional completed workflow run ID to reuse compiled C++ artifacts"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build-screenai:
+    if: ${{ github.event.inputs.reuse_run_id == '' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +50,7 @@ jobs:
             ${{ runner.temp }}/screenai-build/out/windows/chromescreenai.dll
 
   build-paddle:
+    if: ${{ github.event.inputs.reuse_run_id == '' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -112,23 +119,40 @@ jobs:
 
   release:
     needs: [build-screenai, build-paddle]
+    if: ${{ !cancelled() && (needs.build-screenai.result == 'success' || needs.build-screenai.result == 'skipped') && (needs.build-paddle.result == 'success' || needs.build-paddle.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
+        if: ${{ github.event.inputs.reuse_run_id == '' }}
         with:
           path: _artifacts
+
+      - name: Download artifacts from prior run
+        if: ${{ github.event.inputs.reuse_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _artifacts
+          gh run download "${{ github.event.inputs.reuse_run_id }}" --repo "${{ github.repository }}" --dir _artifacts
 
       - name: Fetch Chrome ScreenAI models from Chromium CIPD
         run: |
           mkdir -p "$RUNNER_TEMP/cipd-screenai"
           curl -fSL --retry 3 -o "$RUNNER_TEMP/cipd" "https://chrome-infra-packages.appspot.com/client?platform=linux-amd64&version=latest"
           chmod +x "$RUNNER_TEMP/cipd"
-          printf 'chromium/third_party/screen-ai/linux-amd64 latest\n' | "$RUNNER_TEMP/cipd" export -root "$RUNNER_TEMP/cipd-screenai" -ensure-file -
-          rm -f "$RUNNER_TEMP/cipd-screenai/resources/"*.so "$RUNNER_TEMP/cipd-screenai/resources/"*.dll "$RUNNER_TEMP/cipd"
-          ls -la "$RUNNER_TEMP/cipd-screenai/resources/"
-          test -d "$RUNNER_TEMP/cipd-screenai/resources/gocr"
+          printf 'chromium/third_party/screen-ai/linux latest\n' | "$RUNNER_TEMP/cipd" export -root "$RUNNER_TEMP/cipd-screenai" -ensure-file -
+          if [ -d "$RUNNER_TEMP/cipd-screenai/resources" ]; then
+            SRC_RES="$RUNNER_TEMP/cipd-screenai/resources"
+          else
+            SRC_RES="$RUNNER_TEMP/cipd-screenai"
+          fi
+          rm -rf "$SRC_RES/"*.so "$SRC_RES/"*.dll "$RUNNER_TEMP/cipd"
+          find "$SRC_RES" -maxdepth 3
+          test -d "$SRC_RES/gocr"
+          mkdir -p "$RUNNER_TEMP/cipd-models"
+          cp -r "$SRC_RES/." "$RUNNER_TEMP/cipd-models/"
 
       - name: Build release archives
         run: |
@@ -137,11 +161,11 @@ jobs:
           zip -r dist/paddle-ocr.zip paddle_ocr/
 
           mkdir -p stage-sa-win/screenai_models/lib/windows-x64 stage-sa-lin/screenai_models/lib/linux-x64
-          cp -r "$RUNNER_TEMP/cipd-screenai/resources/." stage-sa-win/screenai_models/
+          cp -r "$RUNNER_TEMP/cipd-models/." stage-sa-win/screenai_models/
           cp "$(find _artifacts -name chromescreenai.dll -print -quit)" stage-sa-win/screenai_models/lib/windows-x64/chromescreenai.dll
           (cd stage-sa-win && zip -r "$GITHUB_WORKSPACE/dist/screenai-windows-x64.zip" screenai_models/)
 
-          cp -r "$RUNNER_TEMP/cipd-screenai/resources/." stage-sa-lin/screenai_models/
+          cp -r "$RUNNER_TEMP/cipd-models/." stage-sa-lin/screenai_models/
           cp "$(find _artifacts -name libchromescreenai.so -print -quit)" stage-sa-lin/screenai_models/lib/linux-x64/libchromescreenai.so
           (cd stage-sa-lin && zip -r "$GITHUB_WORKSPACE/dist/screenai-linux-x64.zip" screenai_models/)
 
