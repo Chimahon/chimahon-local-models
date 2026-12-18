@@ -120,6 +120,16 @@ jobs:
         with:
           path: _artifacts
 
+      - name: Fetch Chrome ScreenAI models from Chromium CIPD
+        run: |
+          mkdir -p "$RUNNER_TEMP/cipd-screenai"
+          curl -fSL --retry 3 -o "$RUNNER_TEMP/cipd" "https://chrome-infra-packages.appspot.com/client?platform=linux-amd64&version=latest"
+          chmod +x "$RUNNER_TEMP/cipd"
+          printf 'chromium/third_party/screen-ai/linux-amd64 latest\n' | "$RUNNER_TEMP/cipd" export -root "$RUNNER_TEMP/cipd-screenai" -ensure-file -
+          rm -f "$RUNNER_TEMP/cipd-screenai/resources/"*.so "$RUNNER_TEMP/cipd-screenai/resources/"*.dll "$RUNNER_TEMP/cipd"
+          ls -la "$RUNNER_TEMP/cipd-screenai/resources/"
+          test -d "$RUNNER_TEMP/cipd-screenai/resources/gocr"
+
       - name: Build release archives
         run: |
           mkdir -p dist
@@ -127,13 +137,11 @@ jobs:
           zip -r dist/paddle-ocr.zip paddle_ocr/
 
           mkdir -p stage-sa-win/screenai_models/lib/windows-x64 stage-sa-lin/screenai_models/lib/linux-x64
-          cp -r screenai_models/* stage-sa-win/screenai_models/
-          rm -rf stage-sa-win/screenai_models/lib/arm64-v8a stage-sa-win/screenai_models/lib/armeabi-v7a
+          cp -r "$RUNNER_TEMP/cipd-screenai/resources/." stage-sa-win/screenai_models/
           cp "$(find _artifacts -name chromescreenai.dll -print -quit)" stage-sa-win/screenai_models/lib/windows-x64/chromescreenai.dll
           (cd stage-sa-win && zip -r "$GITHUB_WORKSPACE/dist/screenai-windows-x64.zip" screenai_models/)
 
-          cp -r screenai_models/* stage-sa-lin/screenai_models/
-          rm -rf stage-sa-lin/screenai_models/lib/arm64-v8a stage-sa-lin/screenai_models/lib/armeabi-v7a
+          cp -r "$RUNNER_TEMP/cipd-screenai/resources/." stage-sa-lin/screenai_models/
           cp "$(find _artifacts -name libchromescreenai.so -print -quit)" stage-sa-lin/screenai_models/lib/linux-x64/libchromescreenai.so
           (cd stage-sa-lin && zip -r "$GITHUB_WORKSPACE/dist/screenai-linux-x64.zip" screenai_models/)
 
